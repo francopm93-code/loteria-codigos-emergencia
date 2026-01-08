@@ -1,0 +1,433 @@
+
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Lotería de Códigos de Emergencia (24 tarjetas)</title>
+  <style>
+    :root {
+      --bg: #0f172a; /* slate-900 */
+      --panel: #111827; /* gray-900 */
+      --accent: #22c55e; /* green-500 */
+      --text: #e5e7eb; /* gray-200 */
+      --muted: #9ca3af; /* gray-400 */
+      --chip: #1f2937; /* gray-800 */
+      --chip-border: #374151; /* gray-700 */
+    }
+    html, body { height:100%; }
+    body {
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, Ubuntu, Cantarell, "Helvetica Neue", Arial, "Noto Sans", "Apple Color Emoji", "Segoe UI Emoji";
+      margin: 0; background: var(--bg); color: var(--text);
+    }
+    header {
+      display:flex; gap: 12px; align-items:center; padding: 16px 20px; position: sticky; top:0; z-index: 10;
+      background: linear-gradient(180deg, rgba(17,24,39,0.9), rgba(17,24,39,0.6)); backdrop-filter: blur(6px);
+      border-bottom: 1px solid #1f2937;
+    }
+    header h1 { font-size: clamp(18px, 4vw, 22px); margin:0; }
+    .container { max-width: 1200px; margin: 0 auto; padding: 18px; }
+    .grid { display:grid; grid-template-columns: repeat(12, 1fr); gap: 16px; }
+    .panel { background: var(--panel); border:1px solid #1f2937; border-radius: 12px; padding: 16px; }
+    .panel h2 { margin: 0 0 10px; font-size: 18px; }
+
+    /* Cantador */
+    .caller-card { display:flex; align-items:center; gap: 16px; }
+    .big-chip {
+      display:flex; align-items:center; gap:10px; padding: 14px 16px; border-radius: 12px;
+      background: #0b1324; border: 1px solid #243045; min-width: 280px;
+    }
+    .big-chip .emoji { font-size: 28px; }
+    .big-chip .title { font-weight: 700; }
+    .big-chip .desc { color: var(--muted); font-size: 13px; }
+    .caller-controls { display:flex; gap: 10px; flex-wrap: wrap; }
+
+    /* Historial */
+    .history { display:flex; flex-wrap: wrap; gap:8px; margin-top:12px; }
+    .chip {
+      display:inline-flex; align-items:center; gap:8px; padding: 8px 10px; border-radius: 999px;
+      background: var(--chip); border: 1px solid var(--chip-border); font-size: 13px;
+    }
+    .chip .swatch { width: 10px; height: 10px; border-radius: 2px; outline: 1px solid rgba(255,255,255,0.2); }
+
+    /* Tarjeta */
+    .card-controls { display:flex; gap: 10px; align-items:center; flex-wrap: wrap; }
+    .board { display:grid; grid-template-columns: repeat(4, 1fr); gap: 8px; margin-top: 10px; }
+    .cell { position: relative; padding: 10px; border:1px solid #2b3546; border-radius: 10px; min-height: 78px; cursor: pointer; background:#0b1324; }
+    .cell .emoji { font-size: 20px; }
+    .cell .name { font-weight: 700; font-size: 13px; }
+    .cell .desc { color: var(--muted); font-size: 12px; }
+    .cell .swatch { position:absolute; right:8px; top:8px; width: 12px; height: 12px; border-radius:2px; outline: 1px solid rgba(255,255,255,0.2); }
+    .cell.marked { outline: 2px solid var(--accent); box-shadow: inset 0 0 0 999px rgba(34,197,94,0.12); }
+
+    /* Botones */
+    button, select, input[type="number"], textarea { color: var(--text); background:#0b1324; border:1px solid #243045; border-radius:8px; padding:8px 10px; }
+    button { cursor: pointer; }
+    button.primary { background: #16a34a; border-color: #16a34a; color:#092113; }
+    button.warn { background: #ef4444; border-color: #ef4444; color:#2c0a0a; }
+    .muted { color: var(--muted); }
+
+    /* Footer */
+    footer { text-align:center; color: var(--muted); padding: 20px; }
+
+    /* Responsive */
+    @media (max-width: 900px) {
+      .grid { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>🎯 Lotería de Códigos de Emergencia — 24 tarjetas</h1>
+    <span class="muted">Interactiva y lista para jugar en línea</span>
+  </header>
+  <div class="container">
+    <div class="grid">
+      <!-- Cantador / Control principal -->
+      <section class="panel" style="grid-column: span 7;">
+        <h2>🎙️ Cantador</h2>
+        <div class="caller-card">
+          <div class="big-chip" id="current-call">
+            <div class="emoji">🔔</div>
+            <div>
+              <div class="title">Listo para iniciar</div>
+              <div class="desc">Pulsa "Iniciar" para mezclar el mazo</div>
+            </div>
+          </div>
+          <div class="caller-controls">
+            <button id="btnStart" class="primary">Iniciar</button>
+            <button id="btnNext">Siguiente</button>
+            <button id="btnAuto">Auto (5 s)</button>
+            <button id="btnReset" class="warn">Reiniciar</button>
+          </div>
+        </div>
+        <div style="margin-top:8px" class="muted">Consejo: comparte tu pantalla en una reunión para que todos sigan el canto.</div>
+
+        <h3 style="margin-top:16px">Historial de cantos</h3>
+        <div class="history" id="history"></div>
+      </section>
+
+      <!-- Tarjeta del jugador -->
+      <section class="panel" style="grid-column: span 5;">
+        <h2>🧩 Tu tarjeta</h2>
+        <div class="card-controls">
+          <label>Tarjeta #
+            <select id="cardSelect"></select>
+          </label>
+          <label>Regla
+            <select id="ruleSelect">
+              <option value="full">Cuadro completo (16)</option>
+              <option value="line">Línea (fila/columna/diagonal)</option>
+            </select>
+          </label>
+          <button id="btnCheck">Verificar victoria</button>
+          <button id="btnClearMarks">Limpiar marcas</button>
+        </div>
+        <div class="board" id="board"></div>
+      </section>
+    </div>
+
+    <!-- Configuración -->
+    <section class="panel" style="margin-top:16px">
+      <h2>⚙️ Configuración</h2>
+      <p class="muted">Los nombres son genéricos; ajusta los códigos a tu protocolo interno si lo deseas.</p>
+      <details>
+        <summary>Editar códigos (24 ítems)</summary>
+        <p style="margin:8px 0" class="muted">Formato: nombre | descripción | color (hex) | emoji</p>
+        <textarea id="codesEditor" rows="10" style="width:100%;"></textarea>
+        <div style="display:flex; gap:8px; margin-top:8px">
+          <button id="btnSaveCodes" class="primary">Guardar y reconstruir</button>
+          <button id="btnRestoreCodes">Restaurar por defecto</button>
+        </div>
+      </details>
+    </section>
+  </div>
+
+  <footer>
+    Hecho para jugar desde el navegador. Sube este archivo a OneDrive/SharePoint o compártelo por Teams.
+  </footer>
+
+  <script>
+    // ---- Datos por defecto: 24 códigos de emergencia (genéricos y editables) ----
+    const DEFAULT_CODES = [
+      {key:'ROJO', nombre:'Código Rojo', desc:'Incendio / fuego', color:'#E53935', emoji:'🔥'},
+      {key:'AZUL', nombre:'Código Azul', desc:'Paro cardiorrespiratorio', color:'#1E88E5', emoji:'💙'},
+      {key:'AMARILLO', nombre:'Código Amarillo', desc:'Fuga de gas', color:'#FDD835', emoji:'⚠️'},
+      {key:'NEGRO', nombre:'Código Negro', desc:'Amenaza de bomba', color:'#37474F', emoji:'🧨'},
+      {key:'ROSA', nombre:'Código Rosa', desc:'Robo / intrusión', color:'#EC407A', emoji:'🎭'},
+      {key:'VERDE', nombre:'Código Verde', desc:'Evacuación', color:'#43A047', emoji:'🚶‍♂️'},
+      {key:'NARANJA', nombre:'Código Naranja', desc:'Derrame químico', color:'#FB8C00', emoji:'🧪'},
+      {key:'CAFÉ', nombre:'Código Café', desc:'Sismo / terremoto', color:'#795548', emoji:'🌋'},
+      {key:'BLANCO', nombre:'Código Blanco', desc:'Violencia / agresión', color:'#CFD8DC', emoji:'⚔️'},
+      {key:'MORADO', nombre:'Código Morado', desc:'Corte de energía', color:'#8E24AA', emoji:'🔌'},
+      {key:'DORADO', nombre:'Código Dorado', desc:'Riesgo biológico', color:'#C59D0F', emoji:'🧬'},
+      {key:'TURQUESA', nombre:'Código Turquesa', desc:'Inundación', color:'#00ACC1', emoji:'🌊'},
+      {key:'GRIS', nombre:'Código Gris', desc:'Falla estructural', color:'#9E9E9E', emoji:'🏗️'},
+      {key:'LILA', nombre:'Código Lila', desc:'Rescate / búsqueda', color:'#BA68C8', emoji:'🛟'},
+      {key:'CELESTE', nombre:'Código Celeste', desc:'Primeros auxilios masivos', color:'#4FC3F7', emoji:'🩹'},
+      {key:'MAGENTA', nombre:'Código Magenta', desc:'Comunicaciones caídas', color:'#D81B60', emoji:'📡'},
+      {key:'CIAN', nombre:'Código Cian', desc:'Falla de TI / sistemas', color:'#00BCD4', emoji:'💻'},
+      {key:'VIOLETA', nombre:'Código Violeta', desc:'Incidente radiológico', color:'#7C4DFF', emoji:'☢️'},
+      {key:'OLIVA', nombre:'Código Oliva', desc:'Alerta salud pública', color:'#6D8E3C', emoji:'🩺'},
+      {key:'MARFIL', nombre:'Código Marfil', desc:'Seguridad perimetral', color:'#F5F5DC', emoji:'🚧'},
+      {key:'CORAL', nombre:'Código Coral', desc:'Caída de sistemas críticos', color:'#FF6F61', emoji:'🖥️'},
+      {key:'LIMA', nombre:'Código Lima', desc:'Emergencia vial', color:'#A3E635', emoji:'🚑'},
+      {key:'BORGOÑA', nombre:'Código Borgoña', desc:'Crisis / incidentes mayores', color:'#7D1128', emoji:'🆘'},
+      {key:'ÍNDIGO', nombre:'Código Índigo', desc:'Recalentamiento de maquinaria', color:'#3F51B5', emoji:'⚙️'}
+    ];
+
+    // Utilidades
+    const getCodes = () => {
+      const raw = localStorage.getItem('lot_codes');
+      if (!raw) return DEFAULT_CODES;
+      try {
+        const parsed = JSON.parse(raw);
+        if (Array.isArray(parsed) && parsed.length === 24) return parsed;
+        return DEFAULT_CODES;
+      } catch { return DEFAULT_CODES; }
+    };
+    const saveCodes = (arr) => localStorage.setItem('lot_codes', JSON.stringify(arr));
+    const shuffle = (arr) => arr.map(v=>[Math.random(), v]).sort((a,b)=>a[0]-b[0]).map(p=>p[1]);
+    const sample = (arr, k) => shuffle(arr).slice(0, k);
+
+    // Estado global del juego
+    let CODES = getCodes();
+    let CARDS = []; // 24 tarjetas, cada una 16 códigos
+    let CALL_DECK = []; // orden de canto
+    let callIndex = -1;
+    let autoTimer = null;
+    let selectedCardIdx = 0;
+    let marks = new Set(); // claves marcadas en la tarjeta actual
+
+    // Construir 24 tarjetas
+    function buildCards() {
+      CARDS = [];
+      for (let i=0; i<24; i++) {
+        CARDS.push(sample(CODES, 16));
+      }
+    }
+
+    // Renderizar selector de tarjeta
+    function renderCardSelector() {
+      const sel = document.getElementById('cardSelect');
+      sel.innerHTML = '';
+      for (let i=0; i<24; i++) {
+        const opt = document.createElement('option');
+        opt.value = i; opt.textContent = `#${i+1}`;
+        sel.appendChild(opt);
+      }
+      const savedIdx = Number(localStorage.getItem('lot_card_idx') ?? 0);
+      selectedCardIdx = Math.min(Math.max(savedIdx,0),23);
+      sel.value = String(selectedCardIdx);
+      sel.onchange = (e)=>{
+        selectedCardIdx = Number(e.target.value);
+        localStorage.setItem('lot_card_idx', String(selectedCardIdx));
+        marks.clear();
+        renderBoard();
+      };
+    }
+
+    // Renderizar tablero (tarjeta)
+    function renderBoard() {
+      const board = document.getElementById('board');
+      board.innerHTML = '';
+      const card = CARDS[selectedCardIdx];
+      card.forEach((code) => {
+        const cell = document.createElement('div');
+        cell.className = 'cell';
+        const marked = marks.has(code.key);
+        if (marked) cell.classList.add('marked');
+        cell.innerHTML = `
+          <div class=\"emoji\">${code.emoji}</div>
+          <div class=\"name\">${code.nombre}</div>
+          <div class=\"desc\">${code.desc}</div>
+          <div class=\"swatch\" style=\"background:${code.color}\"></div>
+        `;
+        cell.onclick = () => {
+          if (marks.has(code.key)) { marks.delete(code.key); cell.classList.remove('marked'); }
+          else { marks.add(code.key); cell.classList.add('marked'); }
+          localStorage.setItem('lot_marks_'+selectedCardIdx, JSON.stringify([...marks]));
+        };
+        board.appendChild(cell);
+      });
+      // Cargar marcas guardadas
+      const savedMarksRaw = localStorage.getItem('lot_marks_'+selectedCardIdx);
+      if (savedMarksRaw) {
+        try { marks = new Set(JSON.parse(savedMarksRaw)); } catch {}
+        // aplicar marcas nuevamente
+        [...board.children].forEach((cell, idx)=>{
+          const key = card[idx].key;
+          if (marks.has(key)) cell.classList.add('marked');
+        });
+      }
+    }
+
+    // Cantos
+    function renderCurrentCall() {
+      const el = document.getElementById('current-call');
+      if (callIndex < 0) {
+        el.innerHTML = `
+          <div class=\"emoji\">🔔</div>
+          <div>
+            <div class=\"title\">Listo para iniciar</div>
+            <div class=\"desc\">Pulsa \"Iniciar\" para mezclar el mazo</div>
+          </div>
+        `;
+        return;
+      }
+      const code = CALL_DECK[callIndex];
+      el.innerHTML = `
+        <div class=\"emoji\">${code.emoji}</div>
+        <div>
+          <div class=\"title\">${code.nombre}</div>
+          <div class=\"desc\">${code.desc}</div>
+        </div>
+      `;
+    }
+
+    function renderHistory() {
+      const hist = document.getElementById('history');
+      hist.innerHTML = '';
+      for (let i=0; i<=callIndex; i++) {
+        const code = CALL_DECK[i];
+        const chip = document.createElement('div');
+        chip.className = 'chip';
+        chip.innerHTML = `<span class=\"swatch\" style=\"background:${code.color}\"></span><span>${code.nombre}</span>`;
+        hist.appendChild(chip);
+      }
+    }
+
+    function startGame() {
+      CALL_DECK = shuffle(CODES);
+      callIndex = -1;
+      renderCurrentCall();
+      renderHistory();
+    }
+    function nextCall() {
+      if (callIndex+1 >= CALL_DECK.length) return; // fin del mazo
+      callIndex++;
+      renderCurrentCall();
+      renderHistory();
+    }
+    function resetGame() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; }
+      callIndex = -1;
+      renderCurrentCall();
+      renderHistory();
+      marks.clear();
+      localStorage.removeItem('lot_marks_'+selectedCardIdx);
+      renderBoard();
+    }
+
+    // Verificación de victoria
+    function checkVictory() {
+      const rule = document.getElementById('ruleSelect').value;
+      const card = CARDS[selectedCardIdx];
+      const keys = card.map(c=>c.key);
+      const marked = new Set(keys.filter(k=>marks.has(k)));
+
+      const okFull = marked.size === 16;
+      let okLine = false;
+      // filas
+      for (let r=0; r<4; r++) {
+        const rowKeys = keys.slice(r*4, r*4+4);
+        if (rowKeys.every(k=>marked.has(k))) { okLine = true; break; }
+      }
+      // columnas
+      if (!okLine) {
+        for (let c=0; c<4; c++) {
+          const colKeys = [keys[c], keys[c+4], keys[c+8], keys[c+12]];
+          if (colKeys.every(k=>marked.has(k))) { okLine = true; break; }
+        }
+      }
+      // diagonales
+      if (!okLine) {
+        const d1 = [keys[0], keys[5], keys[10], keys[15]];
+        const d2 = [keys[3], keys[6], keys[9], keys[12]];
+        if (d1.every(k=>marked.has(k)) || d2.every(k=>marked.has(k))) okLine = true;
+      }
+
+      const ruleText = rule==='full' ? 'Cuadro completo' : 'Línea';
+      if ((rule==='full' && okFull) || (rule==='line' && okLine)) {
+        alert('¡Lotería! Cumples la regla: '+ruleText);
+      } else {
+        alert('Aún no cumples la regla: '+ruleText+'\nMarcas: '+marked.size+' de 16');
+      }
+    }
+
+    function clearMarks() {
+      marks.clear();
+      localStorage.removeItem('lot_marks_'+selectedCardIdx);
+      renderBoard();
+    }
+
+    // Editor de códigos
+    function loadEditor() {
+      const ta = document.getElementById('codesEditor');
+      const toLines = (arr) => arr.map(c => `${c.nombre} | ${c.desc} | ${c.color} | ${c.emoji}`).join("\n");
+      ta.value = toLines(CODES);
+    }
+    function saveEditor() {
+      const ta = document.getElementById('codesEditor');
+      const lines = ta.value.split(/\n+/).map(s=>s.trim()).filter(Boolean);
+      if (lines.length !== 24) { alert('Debes definir exactamente 24 líneas.'); return; }
+      const arr = [];
+      for (const line of lines) {
+        const parts = line.split('|').map(s=>s.trim());
+        if (parts.length < 4) { alert('Formato inválido en: '+line); return; }
+        const [nombre, desc, color, emoji] = parts;
+        const key = nombre.toUpperCase().replace(/[^A-ZÁÉÍÓÚÑ0-9]/g,'');
+        arr.push({key, nombre, desc, color, emoji});
+      }
+      saveCodes(arr);
+      CODES = getCodes();
+      buildCards();
+      startGame();
+      renderBoard();
+      renderHistory();
+      renderCurrentCall();
+      alert('Códigos actualizados.');
+    }
+    function restoreDefaults() {
+      saveCodes(DEFAULT_CODES);
+      CODES = getCodes();
+      buildCards();
+      startGame();
+      renderBoard();
+      renderHistory();
+      renderCurrentCall();
+      loadEditor();
+      alert('Restaurados los códigos por defecto.');
+    }
+
+    // Auto-canto
+    function toggleAuto() {
+      if (autoTimer) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').textContent = 'Auto (5 s)'; return; }
+      autoTimer = setInterval(()=>{
+        if (callIndex+1 >= CALL_DECK.length) { clearInterval(autoTimer); autoTimer = null; document.getElementById('btnAuto').textContent = 'Auto (5 s)'; return; }
+        nextCall();
+      }, 5000);
+      document.getElementById('btnAuto').textContent = 'Detener auto';
+    }
+
+    // Inicialización
+    function init() {
+      buildCards();
+      renderCardSelector();
+      renderBoard();
+      startGame();
+      loadEditor();
+      // Eventos
+      document.getElementById('btnStart').onclick = startGame;
+      document.getElementById('btnNext').onclick = nextCall;
+      document.getElementById('btnReset').onclick = resetGame;
+      document.getElementById('btnAuto').onclick = toggleAuto;
+      document.getElementById('btnCheck').onclick = checkVictory;
+      document.getElementById('btnClearMarks').onclick = clearMarks;
+      document.getElementById('btnSaveCodes').onclick = saveEditor;
+      document.getElementById('btnRestoreCodes').onclick = restoreDefaults;
+    }
+    init();
+  </script>
+</body>
+</html>
